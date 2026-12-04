@@ -117,11 +117,12 @@ python3 src/test_conformance.py
 # one setting, or a subset of cases, while working on it
 python3 src/test_conformance.py --loss 0.1 --only 4 7
 
-# case 8 needs a VM on another cluster: on the far VM, then on this one
+# case 8 runs by itself, over a simulated 35 ms path, as part of the sweep
+# above; to measure a real distance instead, on the far VM, then on this one
 python3 src/test_conformance.py --serve 9100
 python3 src/test_conformance.py --peer dev.NAME.networksclass-pg0.CLUSTER.cloudlab.us:9100 --ping-ms 34.8
 
-# the whole checklist, with the output saved for the report's appendix
+# the whole checklist, with the raw output saved
 scripts/run_checklist.sh
 
 # the quiz end to end, as four real processes
@@ -150,7 +151,7 @@ documentation/
   protocol.md           the application protocol, version 1
   report/report.md      the report
 scripts/
-  run_checklist.sh      the checklist, with its output kept for the appendix
+  run_checklist.sh      the checklist, with its raw output saved
   record_demo.sh        the asciinema recording
 ```
 

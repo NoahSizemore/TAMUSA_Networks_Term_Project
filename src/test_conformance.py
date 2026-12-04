@@ -9,8 +9,13 @@ saying whether it passed.
     TRANSPORT_LOSS=0.1 python3 test_conformance.py --loss env
     python3 test_conformance.py --window 8      # the pipelined transport
 
-Case 8 measures rtt_ms against a host on another CloudLab cluster, so it needs
-a partner.  On the remote VM:
+Case 8 checks the measured rtt_ms against a path whose length is known
+independently.  With no --peer it stands its own responder up in a second
+process and gives the path a known length with TRANSPORT_DELAY, so the case
+runs anywhere, unattended, with nothing to configure.
+
+Against a real second cluster it is the same assertion with a real distance.
+On the remote VM:
 
     python3 test_conformance.py --serve 9100
 
@@ -23,14 +28,17 @@ Run it on an otherwise idle machine.  Case 4 at TRANSPORT_LOSS=0.2 spends most
 of its time waiting out retransmission timeouts, and competing for the CPU
 stretches it badly.
 
-Without --peer, case 8 reports SKIP and says why.  Everything runs in a single
-process with no threads: several Transport objects are driven in turn, which
-is exactly the main loop clause 5 of the contract describes.
+Everything but the case-8 responder runs in a single process with no threads:
+several Transport objects are driven in turn, which is exactly the main loop
+clause 5 of the contract describes.  The responder is a separate process
+because the point of the case is to time a round trip to a separate endpoint.
 """
 
 import argparse
 import select
 import os
+import socket
+import subprocess
 import sys
 import time
 
@@ -48,10 +56,15 @@ CASES = {
     5: "three peers connected at once",
     6: "recv(timeout=0.05) with no traffic",
     7: "a peer that stops answering",
-    8: "stats(peer) against another cluster",
+    8: "stats(peer) rtt_ms against a known path",
 }
 
 BASE_PORT = 9301
+
+# Case 8 with no --peer: one-way delay applied at both ends, so a 35 ms round
+# trip, and the port its own responder listens on.
+SIM_DELAY_MS = 17.5
+SIM_PORT = 9100
 
 # Shortest interval this host can wait for accurately.  Windows rounds any
 # select() timeout up to roughly 15.6 ms; Linux is accurate to tens of
@@ -507,14 +520,59 @@ def case_7(tp, port):
         h.shutdown()
 
 
+def _start_responder(port, delay_ms):
+    """Run the echo responder in its own process, on a delayed path.
+
+    A process rather than a thread: the contract forbids threads, and timing a
+    round trip against an endpoint in the same process would measure nothing.
+    """
+    env = dict(
+        os.environ,
+        TRANSPORT_DELAY=str(delay_ms),
+        TRANSPORT_LOSS="0",
+        TRANSPORT_WINDOW="1",
+    )
+    proc = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--serve", str(port)],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    # Let it bind before the first SYN goes out.  A SYN that arrives early is
+    # retransmitted and would back the RTO off before any sample is taken.
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return proc  # the port is taken, i.e. the responder has it
+        finally:
+            probe.close()
+        if proc.poll() is not None:
+            return proc  # it died; the case will report that it never answered
+        time.sleep(0.05)
+    return proc
+
+
 def case_8(tp, peer_spec, ping_ms, port):
-    """stats(peer)['rtt_ms'] against a host on another cluster."""
+    """stats(peer)['rtt_ms'] against a path whose length is known already."""
+    reference, source = ping_ms, "ping"
+    responder = None
+    restore_delay = os.environ.get("TRANSPORT_DELAY")
+
     if not peer_spec:
-        return Result(
-            8,
-            SKIP,
-            "no --peer given; needs a VM on another cluster",
-        )
+        # No second cluster on hand, so stand a responder up locally and give
+        # the path a known length with TRANSPORT_DELAY.  Same assertion as the
+        # cross-cluster run; only the distance is simulated.  The delay is
+        # applied to outgoing datagrams at both ends, so the round trip is
+        # twice it, and that figure is the reference -- ground truth here, and
+        # better than ping, which cannot see a delay applied in user space.
+        os.environ["TRANSPORT_DELAY"] = str(SIM_DELAY_MS)
+        responder = _start_responder(SIM_PORT, SIM_DELAY_MS)
+        peer_spec = "127.0.0.1:%d" % SIM_PORT
+        reference, source = 2.0 * SIM_DELAY_MS, "simulated path"
+
     host_name, _, port_text = peer_spec.rpartition(":")
     if not host_name:
         return Result(8, FAIL, "--peer wants host:port, got %r" % peer_spec)
@@ -537,23 +595,34 @@ def case_8(tp, peer_spec, ping_ms, port):
                 )
         measured = t.stats(pid)["rtt_ms"]
         elapsed = time.monotonic() - started
-        if ping_ms is None:
+        if reference is None:
             return Result(
                 8,
                 SKIP,
                 "rtt_ms = %.2f ms; rerun with --ping-ms to assert" % measured,
                 elapsed,
             )
-        lo, hi = ping_ms / 2.0, ping_ms * 2.0
+        lo, hi = reference / 2.0, reference * 2.0
         status = PASS if lo <= measured <= hi else FAIL
         return Result(
             8,
             status,
-            "rtt_ms %.2f vs ping %.2f (band %.2f-%.2f)" % (measured, ping_ms, lo, hi),
+            "rtt_ms %.2f vs %s %.2f (band %.2f-%.2f)"
+            % (measured, source, reference, lo, hi),
             elapsed,
         )
     finally:
         h.shutdown()
+        if responder is not None:
+            responder.terminate()
+            try:
+                responder.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                responder.kill()
+        if restore_delay is None:
+            os.environ.pop("TRANSPORT_DELAY", None)
+        else:
+            os.environ["TRANSPORT_DELAY"] = restore_delay
 
 
 def serve(port):

@@ -1,0 +1,59 @@
+host:   Noahs-MacBook-Neo.local
+kernel: Darwin 27.2.0 arm64
+python: Python 3.14.7
+date:   Fri Dec  4 03:04:21 UTC 2026 (UTC)
+note:   TRANSPORT_WINDOW=8, the Go-Back-N comparison in report section 2
+
+conformance checklist for transport.py
+python 3.14.7 on darwin
+started 2026-12-03 20:54:04
+
+============================================================================================================
+TRANSPORT_LOSS=0   TRANSPORT_DELAY=0   TRANSPORT_WINDOW=8
+============================================================================================================
+[PASS] case 1  a 1-byte message                         1 bytes arrived unchanged                        0.06s
+[PASS] case 2  a 1024-byte message                      1024 bytes arrived unchanged                     0.05s
+[PASS] case 3  a 1025-byte message raises ValueError    ValueError raised, nothing sent, 1024 still ok   0.56s
+[PASS] case 4  1000 messages back to back               1000 in order, once each, 0 resent               0.04s
+[PASS] case 5  three peers connected at once            3 peers, 18 messages, none crossed over          0.06s
+[PASS] case 6  recv(timeout=0.05) with no traffic       None after 53.8 ms mean (50.4-55.2)              0.27s
+[PASS] case 7  a peer that stops answering              closed after 4.6 s (no acknowledgment for sequen); 2 peers kept working   4.59s
+[PASS] case 8  stats(peer) rtt_ms against a known path  rtt_ms 42.80 vs simulated path 35.00 (band 17.50-70.00)   0.91s
+
+============================================================================================================
+TRANSPORT_LOSS=0.1   TRANSPORT_DELAY=0   TRANSPORT_WINDOW=8
+============================================================================================================
+[PASS] case 1  a 1-byte message                         1 bytes arrived unchanged                        0.05s
+[PASS] case 2  a 1024-byte message                      1024 bytes arrived unchanged                     0.05s
+[PASS] case 3  a 1025-byte message raises ValueError    ValueError raised, nothing sent, 1024 still ok   1.17s
+[PASS] case 4  1000 messages back to back               1000 in order, once each, 912 resent            19.88s
+[PASS] case 5  three peers connected at once            3 peers, 18 messages, none crossed over          0.19s
+[PASS] case 6  recv(timeout=0.05) with no traffic       None after 52.6 ms mean (50.4-54.6)              0.26s
+[PASS] case 7  a peer that stops answering              closed after 4.6 s (no acknowledgment for sequen); 2 peers kept working   4.58s
+[PASS] case 8  stats(peer) rtt_ms against a known path  rtt_ms 42.52 vs simulated path 35.00 (band 17.50-70.00)   1.01s
+
+============================================================================================================
+TRANSPORT_LOSS=0.2   TRANSPORT_DELAY=0   TRANSPORT_WINDOW=8
+============================================================================================================
+[PASS] case 1  a 1-byte message                         1 bytes arrived unchanged                        0.05s
+[PASS] case 2  a 1024-byte message                      1024 bytes arrived unchanged                     0.05s
+[PASS] case 3  a 1025-byte message raises ValueError    ValueError raised, nothing sent, 1024 still ok   0.56s
+[PASS] case 4  1000 messages back to back               1000 in order, once each, 1934 resent          155.98s
+[PASS] case 5  three peers connected at once            3 peers, 18 messages, none crossed over          0.50s
+[PASS] case 6  recv(timeout=0.05) with no traffic       None after 54.1 ms mean (51.4-55.3)              0.27s
+[PASS] case 7  a peer that stops answering              closed after 14.8 s (no acknowledgment for sequen); 2 peers kept working  14.83s
+[PASS] case 8  stats(peer) rtt_ms against a known path  rtt_ms 42.49 vs simulated path 35.00 (band 17.50-70.00)   1.25s
+
+summary  (rows are cases, columns are TRANSPORT_LOSS)
+------------------------------------------------------------------------------------------------------------
+case                                                loss=0      loss=0.1      loss=0.2
+1  a 1-byte message                                   PASS          PASS          PASS
+2  a 1024-byte message                                PASS          PASS          PASS
+3  a 1025-byte message raises ValueError              PASS          PASS          PASS
+4  1000 messages back to back                         PASS          PASS          PASS
+5  three peers connected at once                      PASS          PASS          PASS
+6  recv(timeout=0.05) with no traffic                 PASS          PASS          PASS
+7  a peer that stops answering                        PASS          PASS          PASS
+8  stats(peer) rtt_ms against a known path            PASS          PASS          PASS
+------------------------------------------------------------------------------------------------------------
+0 failure(s)

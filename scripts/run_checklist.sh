@@ -1,12 +1,14 @@
 #!/bin/sh
 # Run the conformance checklist at all three loss settings and keep the raw
-# output for the report's appendix.  Run this on the CloudLab VM.
+# output.
 #
-#   scripts/run_checklist.sh                       seven local cases
+#   scripts/run_checklist.sh                       all eight cases
 #   scripts/run_checklist.sh dev.quiz.networksclass-pg0.clemson.cloudlab.us:9100 34.8
-#                                                  all eight, with case 8 live
+#                                                  case 8 against a real cluster
 #
-# Case 8 needs a responder on a VM in another cluster:
+# Case 8 needs no arguments: it starts its own responder and gives the path a
+# known length with TRANSPORT_DELAY.  Pass a peer to measure a real distance
+# instead; on that VM, first run:
 #   python3 src/test_conformance.py --serve 9100
 
 set -e
@@ -15,7 +17,7 @@ cd "$(dirname "$0")/.."
 PEER="$1"
 PING_MS="$2"
 STAMP=$(date +%Y-%m-%d_%H%M)
-OUT="documentation/report/appendix_checklist_${STAMP}.txt"
+OUT="documentation/report/checklist_${STAMP}.txt"
 mkdir -p documentation/report
 
 ARGS=""
